@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>yamler - Log in</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="page">
+  <div class="login-card">
+    <h1>yamler</h1>
+    <form id="login">
+      <label>Username <input name="username" autocomplete="username" required autofocus></label>
+      <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+      <button type="submit">Log in</button>
+      <p id="error" class="error" role="alert"></p>
+    </form>
+  </div>
+  <script>
+    document.getElementById("login").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const form = e.target;
+      const error = document.getElementById("error");
+      error.textContent = "";
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Requested-With": "yamler" },
+        body: JSON.stringify({ username: form.username.value, password: form.password.value }),
+      });
+      if (res.ok) {
+        location.href = "/";
+        return;
+      }
+      const data = await res.json().catch(() => ({}));
+      error.textContent = data.error || "Login failed.";
+    });
+  </script>
+</body>
+</html>

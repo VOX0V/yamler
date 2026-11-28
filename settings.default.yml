@@ -47,3 +47,19 @@ cache:
 api:
   enabled: true
   path: /api/stats
+
+auth:
+  # Set to false to disable the login (trusted local network only!)
+  enabled: true
+  # true if yamler is only reached over HTTPS (reverse proxy), false for plain HTTP
+  secure_cookie: false
+  session_days: 7
+  # Header holding the real client IP when behind a reverse proxy
+  # (e.g. "X-Forwarded-For" or "CF-Connecting-IP"). Empty = connection address.
+  client_ip_header: ""
+  ban:
+    # Failed logins from one IP before it is banned
+    threshold: 3
+    duration_minutes: 60
+  # Login attempts kept in the history
+  history_limit: 200

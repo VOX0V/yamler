@@ -34,6 +34,10 @@ const checkSaveBtn = $<HTMLButtonElement>("check-save");
 const saveBtn = $<HTMLButtonElement>("save");
 const closeBtn = $<HTMLButtonElement>("close");
 const exportBtn = $<HTMLButtonElement>("export");
+const accountEl = $("account");
+const usernameEl = $("username");
+const adminLink = $("admin-link");
+const logoutBtn = $<HTMLButtonElement>("logout");
 
 let currentVolume: string | null = null;
 let currentPath: string | null = null;
@@ -53,7 +57,14 @@ function setStatus(text: string, isError = false) {
 }
 
 async function api<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, init);
+  const res = await fetch(url, {
+    ...init,
+    headers: { "X-Requested-With": "yamler", ...(init?.headers as Record<string, string>) },
+  });
+  if (res.status === 401) {
+    location.href = "/login";
+    throw new Error("Authentication required.");
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error((data as { error?: string }).error ?? `Error ${res.status}`);
   return data as T;
@@ -297,6 +308,13 @@ checkSaveBtn.addEventListener("click", () => void save(true));
 saveBtn.addEventListener("click", () => void save(false));
 closeBtn.addEventListener("click", () => void closeEdit());
 exportBtn.addEventListener("click", exportFile);
+logoutBtn.addEventListener("click", () => {
+  void api("/api/auth/logout", { method: "POST" })
+    .catch(() => {})
+    .then(() => {
+      location.href = "/login";
+    });
+});
 window.addEventListener("beforeunload", (e) => {
   if (editing && dirty) e.preventDefault();
 });
@@ -304,6 +322,15 @@ window.addEventListener("beforeunload", (e) => {
 api<{ version: string }>("/api/info")
   .then((info) => {
     versionEl.textContent = info.version;
+  })
+  .catch(() => {});
+
+api<{ auth_enabled: boolean; username?: string; is_admin?: boolean }>("/api/auth/me")
+  .then((me) => {
+    if (!me.auth_enabled) return;
+    accountEl.hidden = false;
+    usernameEl.textContent = me.username ?? "";
+    adminLink.hidden = !me.is_admin;
   })
   .catch(() => {});
 

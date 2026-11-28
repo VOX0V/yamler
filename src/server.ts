@@ -3,11 +3,13 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import * as cron from "node-cron";
 import { parse } from "yaml";
+import { AuthSettings, attachUser, authRouter, blockBanned, gate, initAuth, requireXhr, securityHeaders } from "./auth";
 
 const CONFIG_DIR = path.resolve(process.env.YAMLER_CONFIG_DIR ?? "/config");
 const SETTINGS_PATH = path.join(CONFIG_DIR, "settings.yml");
 const DEFAULTS_PATH = path.join(__dirname, "..", "settings.default.yml");
 const CONFIG_VOLUME = "yamler-config";
+const PUBLIC_DIR = path.join(__dirname, "..", "public");
 
 type Counts = { total: number; yml: number; env: number; other: number };
 type TreeNode = {
@@ -26,6 +28,7 @@ type Settings = {
   scan: { cron: string; timezone: string };
   cache: { file: string };
   api: { enabled: boolean; path: string };
+  auth: AuthSettings;
 };
 
 class HttpError extends Error {
@@ -190,9 +193,12 @@ async function loadCache(): Promise<Cache> {
   return scanAndCache();
 }
 
-function resolveFile(volumeName: unknown, rel: unknown): { volume: string; full: string } {
+function resolveFile(volumeName: unknown, rel: unknown, res: Response): { volume: string; full: string } {
   const volume = getVolumes().find((v) => v.name === volumeName);
   if (!volume) throw new HttpError(404, "Unknown volume.");
+  if (volume.name === CONFIG_VOLUME && settings.auth.enabled && !res.locals.user?.is_admin) {
+    throw new HttpError(403, "Admin only.");
+  }
   if (typeof rel !== "string" || rel === "" || !makeMatcher()(path.basename(rel))) {
     throw new HttpError(400, "Invalid path: this file type is not enabled in the settings.");
   }
@@ -257,6 +263,11 @@ async function buildStats() {
 
 // ---------- HTTP ----------
 
+function visible(cache: Cache, res: Response): Cache {
+  const admin = !settings.auth.enabled || !!res.locals.user?.is_admin;
+  return admin ? cache : { ...cache, volumes: cache.volumes.filter((v) => v.name !== CONFIG_VOLUME) };
+}
+
 type Handler = (req: Request, res: Response) => Promise<void>;
 const wrap =
   (handler: Handler) => (req: Request, res: Response, next: NextFunction) => {
@@ -266,9 +277,13 @@ const wrap =
 async function main(): Promise<void> {
   await ensureSettingsFile();
   await reloadSettings();
+  await initAuth(CONFIG_DIR, () => settings.auth);
   applyCron();
 
   const app = express();
+  app.use(blockBanned);
+  app.use(securityHeaders);
+  app.use(attachUser);
   app.use(express.json({ limit: settings.server.max_upload_size }));
 
   app.use((req: Request, res: Response, next: NextFunction) => {
@@ -281,7 +296,10 @@ async function main(): Promise<void> {
     next();
   });
 
-  app.use(express.static(path.join(__dirname, "..", "public")));
+  app.use(gate);
+  app.use(requireXhr);
+  app.use(authRouter(PUBLIC_DIR));
+  app.use(express.static(PUBLIC_DIR));
 
   app.get(
     "/api/info",
@@ -293,21 +311,21 @@ async function main(): Promise<void> {
   app.get(
     "/api/tree",
     wrap(async (_req, res) => {
-      res.json(await loadCache());
+      res.json(visible(await loadCache(), res));
     })
   );
 
   app.post(
     "/api/refresh",
     wrap(async (_req, res) => {
-      res.json(await scanAndCache());
+      res.json(visible(await scanAndCache(), res));
     })
   );
 
   app.get(
     "/api/file",
     wrap(async (req, res) => {
-      const { full } = resolveFile(req.query.volume, req.query.path);
+      const { full } = resolveFile(req.query.volume, req.query.path, res);
       res.json({ content: await fs.readFile(full, "utf8") });
     })
   );
@@ -315,7 +333,7 @@ async function main(): Promise<void> {
   app.post(
     "/api/edit",
     wrap(async (req, res) => {
-      const { full } = resolveFile(req.query.volume, req.query.path);
+      const { full } = resolveFile(req.query.volume, req.query.path, res);
       let backup: string | null = null;
       if (settings.backup.enabled && settings.backup.extension) {
         const target = full + settings.backup.extension;
@@ -329,7 +347,7 @@ async function main(): Promise<void> {
   app.put(
     "/api/file",
     wrap(async (req, res) => {
-      const { volume, full } = resolveFile(req.query.volume, req.query.path);
+      const { volume, full } = resolveFile(req.query.volume, req.query.path, res);
       const content = req.body?.content;
       if (typeof content !== "string") {
         throw new HttpError(400, 'The "content" field (string) is required.');
