@@ -1,7 +1,7 @@
 services:
-  yamler:
+  filer:
     build: .
-    container_name: yamler
+    container_name: filer
     restart: unless-stopped
     # The user must have write access to the mounted folders
     user: "${PUID:-1000}:${PGID:-1000}"

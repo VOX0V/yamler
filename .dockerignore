@@ -1,6 +1,8 @@
-node_modules
-dist
-public/main.js
-public/admin.js
+**/node_modules
+**/dist
+**/public/main.js
+**/public/settings.js
 config
 .git
+.github
+0_filer_cmd.txt

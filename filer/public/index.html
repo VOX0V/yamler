@@ -3,23 +3,26 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>yamler</title>
+  <title>Filer</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <aside>
     <div class="brand">
-      <h1>yamler</h1>
+      <img class="brand-icon" src="favicon.svg" alt="">
+      <h1>Filer</h1>
       <span id="version"></span>
-      <button id="refresh" class="secondary">Refresh</button>
+      <button id="logout" class="secondary small" hidden>Log out</button>
     </div>
     <div id="account" class="account" hidden>
       <span id="username"></span>
-      <a id="admin-link" href="/admin" hidden>Admin</a>
-      <button id="logout" class="secondary">Log out</button>
+      <a id="settings-link" href="/settings" hidden>Settings</a>
     </div>
-    <p id="last-scan"></p>
+    <div class="scan-row">
+      <span id="last-scan"></span>
+      <button id="refresh" class="secondary small">Refresh</button>
+    </div>
     <nav id="tree">Loading…</nav>
   </aside>
   <main>
@@ -35,7 +38,7 @@
         <button id="export" class="secondary" hidden>Export</button>
       </div>
     </header>
-    <div id="editor"></div>
+    <div id="editor" class="editor-host"></div>
   </main>
   <script src="main.js"></script>
 </body>

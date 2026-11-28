@@ -26,7 +26,7 @@ type Ban = { ip: string; fail_count: number; banned_until: string | null; last_a
 type HistoryEntry = { timestamp: string; username: string; ip: string; success: boolean };
 type AuthData = { next_id: number; users: User[]; bans: Ban[]; history: HistoryEntry[] };
 
-const COOKIE = "yamler_session";
+const COOKIE = "filer_session";
 const PUBLIC_PATHS = new Set(["/login", "/style.css", "/favicon.svg", "/api/auth/login"]);
 const ASSET_PATHS = new Set(["/style.css", "/favicon.svg"]);
 
@@ -198,7 +198,7 @@ export function blockBanned(req: Request, res: Response, next: NextFunction): vo
 }
 
 export function securityHeaders(req: Request, res: Response, next: NextFunction): void {
-  if (req.path === "/login" || req.path === "/admin" || req.path.startsWith("/api/auth") || req.path.startsWith("/api/admin")) {
+  if (req.path === "/login" || req.path === "/settings" || req.path.startsWith("/api/auth") || req.path.startsWith("/api/admin")) {
     res.setHeader("X-Frame-Options", "DENY");
     res.setHeader("Cache-Control", "no-store");
   }
@@ -225,7 +225,7 @@ export function gate(req: Request, res: Response, next: NextFunction): void {
 
 export function requireXhr(req: Request, res: Response, next: NextFunction): void {
   const safe = ["GET", "HEAD", "OPTIONS"].includes(req.method);
-  if (cfg().enabled && req.path.startsWith("/api/") && !safe && req.get("X-Requested-With") !== "yamler") {
+  if (cfg().enabled && req.path.startsWith("/api/") && !safe && req.get("X-Requested-With") !== "filer") {
     res.status(403).json({ error: "Missing X-Requested-With header." });
     return;
   }
@@ -266,8 +266,8 @@ export function authRouter(publicDir: string): express.Router {
     res.sendFile(path.join(publicDir, "login.html"));
   });
 
-  router.get("/admin", adminOnly, (_req, res) => {
-    res.sendFile(path.join(publicDir, "admin.html"));
+  router.get("/settings", adminOnly, (_req, res) => {
+    res.sendFile(path.join(publicDir, "settings.html"));
   });
 
   router.post(

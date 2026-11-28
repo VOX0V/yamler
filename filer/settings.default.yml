@@ -1,4 +1,4 @@
-# yamler settings
+# filer settings
 # Changes to "server" need a container restart.
 # Everything else is reloaded when this file is saved from the app.
 
@@ -51,7 +51,7 @@ api:
 auth:
   # Set to false to disable the login (trusted local network only!)
   enabled: true
-  # true if yamler is only reached over HTTPS (reverse proxy), false for plain HTTP
+  # true if filer is only reached over HTTPS (reverse proxy), false for plain HTTP
   secure_cookie: false
   session_days: 7
   # Header holding the real client IP when behind a reverse proxy

@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>yamler - Log in</title>
+  <title>Filer - Log in</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="stylesheet" href="style.css">
 </head>
 <body class="page">
   <div class="login-card">
-    <h1>yamler</h1>
+    <div class="brand"><img class="brand-icon" src="favicon.svg" alt=""><h1>Filer</h1></div>
     <form id="login">
       <label>Username <input name="username" autocomplete="username" required autofocus></label>
       <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
@@ -25,7 +25,7 @@
       error.textContent = "";
       const res = await fetch("/api/auth/login", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "X-Requested-With": "yamler" },
+        headers: { "Content-Type": "application/json", "X-Requested-With": "filer" },
         body: JSON.stringify({ username: form.username.value, password: form.password.value }),
       });
       if (res.ok) {

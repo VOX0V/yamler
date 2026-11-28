@@ -1,5 +1,6 @@
 node_modules
 dist
-public/main.js
-public/admin.js
 config
+**/public/main.js
+**/public/settings.js
+0_filer_cmd.txt

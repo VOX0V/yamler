@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Filer - Settings</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="page">
+  <div class="topbar">
+    <a class="brand-link" href="/"><img class="brand-icon" src="favicon.svg" alt=""><span>Filer</span></a>
+    <span class="topbar-title">Settings</span>
+    <a href="/">&larr; Back to the editor</a>
+  </div>
+  <div class="page-wrap">
+    <p id="message" role="status"></p>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>Settings file</h2>
+        <div class="actions">
+          <button id="edit" hidden>Edit</button>
+          <button id="check" class="secondary" hidden>Check</button>
+          <button id="check-save" class="secondary" hidden>Check and save</button>
+          <button id="save" hidden>Save</button>
+          <button id="close" class="secondary" hidden>Close</button>
+          <button id="export" class="secondary" hidden>Export</button>
+        </div>
+      </div>
+      <div class="card-sub"><span id="file-name">No file open</span><span id="status" role="status"></span></div>
+      <div id="editor" class="editor-host"></div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>Users</h2></div>
+      <div class="card-body">
+        <div class="table-scroll">
+          <table class="grid">
+            <thead><tr><th>Username</th><th>Role</th><th>Status</th><th>Created</th><th>Last login</th><th></th></tr></thead>
+            <tbody id="users"></tbody>
+          </table>
+        </div>
+        <form id="add-user" class="form-row">
+          <input name="username" placeholder="Username" autocomplete="off" required>
+          <input name="password" type="password" placeholder="Password" autocomplete="new-password" required>
+          <label class="check"><input name="is_admin" type="checkbox"> Admin</label>
+          <button type="submit">Add user</button>
+        </form>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>Banned IPs</h2></div>
+      <div class="card-body">
+        <div class="table-scroll">
+          <table class="grid">
+            <thead><tr><th>IP</th><th>Failed attempts</th><th>Banned until</th><th></th></tr></thead>
+            <tbody id="bans"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>Login history</h2></div>
+      <div class="card-body">
+        <div class="table-scroll">
+          <table class="grid">
+            <thead><tr><th>Date</th><th>Username</th><th>IP</th><th>Result</th></tr></thead>
+            <tbody id="history"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script src="settings.js"></script>
+</body>
+</html>

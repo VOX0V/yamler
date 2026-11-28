@@ -5,10 +5,14 @@ import * as cron from "node-cron";
 import { parse } from "yaml";
 import { AuthSettings, attachUser, authRouter, blockBanned, gate, initAuth, requireXhr, securityHeaders } from "./auth";
 
-const CONFIG_DIR = path.resolve(process.env.YAMLER_CONFIG_DIR ?? "/config");
-const SETTINGS_PATH = path.join(CONFIG_DIR, "settings.yml");
+const CONFIG_DIR = path.resolve(process.env.FILER_CONFIG_DIR ?? "/config");
+const SETTINGS_FILE = "settings.yml";
+const SETTINGS_PATH = path.join(CONFIG_DIR, SETTINGS_FILE);
 const DEFAULTS_PATH = path.join(__dirname, "..", "settings.default.yml");
-const CONFIG_VOLUME = "yamler-config";
+// Virtual volume used by the Settings page to reach the settings file (admins only)
+const CONFIG_VOLUME = "filer-config";
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const cronParser = require("cron-parser");
 const PUBLIC_DIR = path.join(__dirname, "..", "public");
 
 type Counts = { total: number; yml: number; env: number; other: number };
@@ -108,7 +112,7 @@ function makeMatcher(): Matcher {
 }
 
 function getVolumes(): { name: string; root: string }[] {
-  const list = [{ name: CONFIG_VOLUME, root: CONFIG_DIR }];
+  const list: { name: string; root: string }[] = [];
   for (const v of settings.volumes ?? []) {
     if (v?.name && v?.path && !list.some((x) => x.name === String(v.name))) {
       list.push({ name: String(v.name), root: path.resolve(String(v.path)) });
@@ -185,7 +189,9 @@ async function loadCache(): Promise<Cache> {
   try {
     const parsed = JSON.parse(await fs.readFile(cacheFilePath(), "utf8"));
     if (parsed && Array.isArray(parsed.volumes) && typeof parsed.scannedAt === "string") {
-      return parsed as Cache;
+      const cached = (parsed as Cache).volumes.map((v) => v.name).join("\n");
+      const current = getVolumes().map((v) => v.name).join("\n");
+      if (cached === current) return parsed as Cache;
     }
   } catch {
     // no usable cache, scan below
@@ -194,11 +200,13 @@ async function loadCache(): Promise<Cache> {
 }
 
 function resolveFile(volumeName: unknown, rel: unknown, res: Response): { volume: string; full: string } {
+  if (volumeName === CONFIG_VOLUME) {
+    if (settings.auth.enabled && !res.locals.user?.is_admin) throw new HttpError(403, "Admin only.");
+    if (rel !== SETTINGS_FILE) throw new HttpError(400, "Only the settings file is available here.");
+    return { volume: CONFIG_VOLUME, full: SETTINGS_PATH };
+  }
   const volume = getVolumes().find((v) => v.name === volumeName);
   if (!volume) throw new HttpError(404, "Unknown volume.");
-  if (volume.name === CONFIG_VOLUME && settings.auth.enabled && !res.locals.user?.is_admin) {
-    throw new HttpError(403, "Admin only.");
-  }
   if (typeof rel !== "string" || rel === "" || !makeMatcher()(path.basename(rel))) {
     throw new HttpError(400, "Invalid path: this file type is not enabled in the settings.");
   }
@@ -240,9 +248,23 @@ async function readVersion(): Promise<string> {
 }
 const versionPromise = readVersion().catch(() => "?");
 
+function nextScanIn(): string | null {
+  const expression = String(settings.scan.cron ?? "").trim();
+  if (!expression || !cron.validate(expression)) return null;
+  try {
+    const parse = cronParser.parseExpression ?? cronParser.default?.parseExpression;
+    const timezone = String(settings.scan.timezone ?? "").trim();
+    const next: Date = parse(expression, timezone ? { tz: timezone } : {}).next().toDate();
+    const minutes = Math.max(0, Math.round((next.getTime() - Date.now()) / 60000));
+    return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+  } catch {
+    return null;
+  }
+}
+
 async function buildStats() {
   const cache = await loadCache();
-  const volumes = cache.volumes.filter((v) => v.name !== CONFIG_VOLUME);
+  const volumes = cache.volumes;
   const files: Counts = { total: 0, yml: 0, env: 0, other: 0 };
   const byVolume: Record<string, Counts & { error?: string }> = {};
   for (const volume of volumes) {
@@ -255,6 +277,7 @@ async function buildStats() {
   return {
     version: await versionPromise,
     last_scan: cache.scannedAt,
+    next_scan: nextScanIn(),
     volumes: volumes.length,
     files,
     by_volume: byVolume,
@@ -262,11 +285,6 @@ async function buildStats() {
 }
 
 // ---------- HTTP ----------
-
-function visible(cache: Cache, res: Response): Cache {
-  const admin = !settings.auth.enabled || !!res.locals.user?.is_admin;
-  return admin ? cache : { ...cache, volumes: cache.volumes.filter((v) => v.name !== CONFIG_VOLUME) };
-}
 
 type Handler = (req: Request, res: Response) => Promise<void>;
 const wrap =
@@ -311,14 +329,14 @@ async function main(): Promise<void> {
   app.get(
     "/api/tree",
     wrap(async (_req, res) => {
-      res.json(visible(await loadCache(), res));
+      res.json(await loadCache());
     })
   );
 
   app.post(
     "/api/refresh",
     wrap(async (_req, res) => {
-      res.json(visible(await scanAndCache(), res));
+      res.json(await scanAndCache());
     })
   );
 
@@ -372,7 +390,7 @@ async function main(): Promise<void> {
   });
 
   app.listen(settings.server.port, () => {
-    console.log(`yamler listening on port ${settings.server.port}`);
+    console.log(`filer listening on port ${settings.server.port}`);
   });
 
   void loadCache().catch((err) => console.warn("Initial scan failed:", (err as Error).message));

@@ -1,3 +1,6 @@
+import { api } from "./api";
+import { FileEditor } from "./file-editor";
+
 type AdminUser = {
   id: number;
   username: string;
@@ -22,6 +25,22 @@ const bansBody = $("bans");
 const historyBody = $("history");
 const form = $<HTMLFormElement>("add-user");
 
+// The settings file is exposed through a virtual volume, reserved to admins
+new FileEditor(
+  {
+    host: $("editor"),
+    label: $("file-name"),
+    status: $("status"),
+    edit: $<HTMLButtonElement>("edit"),
+    check: $<HTMLButtonElement>("check"),
+    checkSave: $<HTMLButtonElement>("check-save"),
+    save: $<HTMLButtonElement>("save"),
+    close: $<HTMLButtonElement>("close"),
+    exportBtn: $<HTMLButtonElement>("export"),
+  },
+  (_volume, path) => path
+).open("filer-config", "settings.yml");
+
 const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : "-");
 
 function setMessage(text: string, isError = false) {
@@ -29,25 +48,20 @@ function setMessage(text: string, isError = false) {
   messageEl.classList.toggle("error", isError);
 }
 
-async function api<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, {
-    ...init,
-    headers: { "X-Requested-With": "yamler", ...(init?.headers as Record<string, string>) },
-  });
-  if (res.status === 401) {
-    location.href = "/login";
-    throw new Error("Authentication required.");
-  }
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error((data as { error?: string }).error ?? `Error ${res.status}`);
-  return data as T;
-}
-
 function cell(row: HTMLTableRowElement, text: string): HTMLTableCellElement {
   const td = document.createElement("td");
   td.textContent = text;
   row.appendChild(td);
   return td;
+}
+
+function badge(row: HTMLTableRowElement, text: string, kind: "ok" | "off" | ""): void {
+  const td = document.createElement("td");
+  const span = document.createElement("span");
+  span.className = `badge ${kind}`.trim();
+  span.textContent = text;
+  td.appendChild(span);
+  row.appendChild(td);
 }
 
 function button(label: string, className: string, onClick: () => void): HTMLButtonElement {
@@ -73,19 +87,19 @@ function render(o: Overview) {
   for (const u of o.users) {
     const row = document.createElement("tr");
     cell(row, u.username);
-    cell(row, u.is_admin ? "Admin" : "User");
-    cell(row, u.active ? "Active" : "Disabled");
+    badge(row, u.is_admin ? "Admin" : "User", "");
+    badge(row, u.active ? "Active" : "Disabled", u.active ? "ok" : "off");
     cell(row, fmt(u.created_at));
     cell(row, fmt(u.last_login_at));
     const actions = document.createElement("td");
     if (u.id !== o.current_user_id) {
       actions.appendChild(
-        button(u.active ? "Disable" : "Enable", "secondary", () =>
+        button(u.active ? "Disable" : "Enable", "secondary small", () =>
           void act(() => api(`/api/admin/users/${u.id}/toggle`, { method: "POST" }), "User updated")
         )
       );
       actions.appendChild(
-        button("Delete", "secondary danger", () => {
+        button("Delete", "secondary danger small", () => {
           if (!confirm(`Delete user "${u.username}"?`)) return;
           void act(() => api(`/api/admin/users/${u.id}`, { method: "DELETE" }), "User deleted");
         })
@@ -108,7 +122,7 @@ function render(o: Overview) {
     cell(row, fmt(b.banned_until));
     const actions = document.createElement("td");
     actions.appendChild(
-      button("Unban", "secondary", () =>
+      button("Unban", "secondary small", () =>
         void act(
           () =>
             api("/api/admin/bans/clear", {
@@ -130,7 +144,7 @@ function render(o: Overview) {
     cell(row, fmt(h.timestamp));
     cell(row, h.username);
     cell(row, h.ip);
-    cell(row, h.success ? "Success" : "Failed");
+    badge(row, h.success ? "Success" : "Failed", h.success ? "ok" : "off");
     historyBody.appendChild(row);
   }
 }

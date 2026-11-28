@@ -1,13 +1,14 @@
 {
-  "name": "yamler",
-  "version": "0.3.0",
+  "name": "filer",
+  "version": "0.4.0",
   "private": true,
   "description": "Web editor for YAML, env and config files",
   "scripts": {
-    "build": "tsc && esbuild src/client/main.ts src/client/admin.ts --bundle --minify --outdir=public --entry-names=[name]",
+    "build": "tsc && esbuild src/client/main.ts src/client/settings.ts --bundle --minify --outdir=public --entry-names=[name]",
     "start": "node dist/server.js"
   },
   "dependencies": {
+    "cron-parser": "^4.9.0",
     "express": "^4.21.2",
     "node-cron": "^3.0.3",
     "yaml": "^2.6.0"
