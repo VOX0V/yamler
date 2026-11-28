@@ -9,8 +9,8 @@ RUN npm run build
 
 FROM node:22-alpine
 WORKDIR /app
-ENV NODE_ENV=production YAML_ROOT=/data PORT=8080
-COPY package.json ./
+ENV NODE_ENV=production YAMLER_CONFIG_DIR=/config
+COPY package.json settings.default.yml ./
 RUN npm install --omit=dev
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/public ./public

@@ -1,21 +1,34 @@
 <!doctype html>
-<html lang="fr">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>yamler</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <aside>
-    <h1>yamler</h1>
-    <nav id="tree">Chargement…</nav>
+    <div class="brand">
+      <h1>yamler</h1>
+      <span id="version"></span>
+      <button id="refresh" class="secondary">Refresh</button>
+    </div>
+    <p id="last-scan"></p>
+    <nav id="tree">Loading…</nav>
   </aside>
   <main>
     <header>
-      <span id="file-name">Aucun fichier ouvert</span>
+      <span id="file-name">No file open</span>
       <span id="status" role="status"></span>
-      <button id="save" disabled>Enregistrer</button>
+      <div class="actions">
+        <button id="edit" hidden>Edit</button>
+        <button id="check" class="secondary" hidden>Check</button>
+        <button id="check-save" class="secondary" hidden>Check and save</button>
+        <button id="save" hidden>Save</button>
+        <button id="close" class="secondary" hidden>Close</button>
+        <button id="export" class="secondary" hidden>Export</button>
+      </div>
     </header>
     <div id="editor"></div>
   </main>

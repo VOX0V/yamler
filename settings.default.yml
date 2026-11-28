@@ -1,0 +1,49 @@
+# yamler settings
+# Changes to "server" need a container restart.
+# Everything else is reloaded when this file is saved from the app.
+
+server:
+  port: 8080
+  max_upload_size: 5mb
+
+# Volumes shown in the app. "path" is the path INSIDE the container,
+# so mount the folder in docker-compose.yml first.
+volumes:
+  - name: srv
+    path: /data
+  # - name: nas
+  #   path: /volumes/nas
+
+files:
+  # Files to find and edit (matched on the file name, * and ? are wildcards)
+  patterns:
+    - "*.yml"
+    - "*.yaml"
+    - ".env"
+    - ".env.*"
+    - "*.env"
+    # - "*.conf"
+    # - "*.sh"
+  # Folders that are never scanned
+  skip_dirs:
+    - .git
+    - node_modules
+
+backup:
+  # A copy of the file is made when you click Edit (the previous backup is overwritten)
+  enabled: true
+  extension: ".bak"
+
+scan:
+  # Cron expression, e.g. "0 3 * * *" = every day at 3:00. Empty = disabled.
+  cron: ""
+  # Optional time zone, e.g. "Europe/Paris". Empty = container time zone.
+  timezone: ""
+
+cache:
+  # File name, stored in the config folder
+  file: tree.json
+
+api:
+  enabled: true
+  path: /api/stats

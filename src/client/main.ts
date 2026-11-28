@@ -1,7 +1,9 @@
 import { EditorView, basicSetup } from "codemirror";
 import { keymap } from "@codemirror/view";
+import { Compartment, EditorState } from "@codemirror/state";
 import { yaml } from "@codemirror/lang-yaml";
 import { oneDark } from "@codemirror/theme-one-dark";
+import { parseAllDocuments } from "yaml";
 
 type TreeNode = {
   name: string;
@@ -9,137 +11,301 @@ type TreeNode = {
   type: "dir" | "file";
   children?: TreeNode[];
 };
+type VolumeData = {
+  name: string;
+  tree: TreeNode[];
+  counts: { total: number };
+  error?: string;
+};
+type TreeResponse = { scannedAt: string; volumes: VolumeData[] };
+type YamlProblem = { message: string; pos: number };
 
-const treeEl = document.getElementById("tree") as HTMLElement;
-const fileEl = document.getElementById("file-name") as HTMLElement;
-const statusEl = document.getElementById("status") as HTMLElement;
-const saveBtn = document.getElementById("save") as HTMLButtonElement;
-const editorEl = document.getElementById("editor") as HTMLElement;
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const treeEl = $("tree");
+const versionEl = $("version");
+const lastScanEl = $("last-scan");
+const fileEl = $("file-name");
+const statusEl = $("status");
+const editorEl = $("editor");
+const refreshBtn = $<HTMLButtonElement>("refresh");
+const editBtn = $<HTMLButtonElement>("edit");
+const checkBtn = $<HTMLButtonElement>("check");
+const checkSaveBtn = $<HTMLButtonElement>("check-save");
+const saveBtn = $<HTMLButtonElement>("save");
+const closeBtn = $<HTMLButtonElement>("close");
+const exportBtn = $<HTMLButtonElement>("export");
 
-let current: string | null = null;
+let currentVolume: string | null = null;
+let currentPath: string | null = null;
+let editing = false;
 let dirty = false;
 let loading = false;
 let activeBtn: HTMLButtonElement | null = null;
+
+const hasFile = () => currentVolume !== null && currentPath !== null;
+const isYamlFile = () => !!currentPath && /\.ya?ml$/i.test(currentPath);
+const fileQuery = () =>
+  `volume=${encodeURIComponent(currentVolume ?? "")}&path=${encodeURIComponent(currentPath ?? "")}`;
 
 function setStatus(text: string, isError = false) {
   statusEl.textContent = text;
   statusEl.classList.toggle("error", isError);
 }
 
-function refreshHeader() {
-  fileEl.textContent = current ? current + (dirty ? " •" : "") : "Aucun fichier ouvert";
-  saveBtn.disabled = !current || !dirty;
-}
-
 async function api<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, init);
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error((data as { error?: string }).error ?? `Erreur ${res.status}`);
+  if (!res.ok) throw new Error((data as { error?: string }).error ?? `Error ${res.status}`);
   return data as T;
 }
+
+function refreshButtons() {
+  fileEl.textContent = hasFile()
+    ? `${currentVolume}: ${currentPath}${dirty ? " *" : ""}`
+    : "No file open";
+  editBtn.hidden = !hasFile() || editing;
+  checkBtn.hidden = !editing;
+  checkSaveBtn.hidden = !editing;
+  saveBtn.hidden = !editing;
+  closeBtn.hidden = !editing;
+  exportBtn.hidden = !hasFile();
+  saveBtn.disabled = !dirty;
+  checkSaveBtn.disabled = !dirty;
+}
+
+const language = new Compartment();
+const readOnly = new Compartment();
 
 const view = new EditorView({
   parent: editorEl,
   extensions: [
     basicSetup,
-    yaml(),
     oneDark,
+    language.of([]),
+    readOnly.of(EditorState.readOnly.of(true)),
     keymap.of([
       {
         key: "Mod-s",
         run: () => {
-          void save();
+          void save(false);
           return true;
         },
       },
     ]),
     EditorView.updateListener.of((u) => {
-      if (u.docChanged && !loading && current) {
+      if (u.docChanged && !loading && editing) {
         dirty = true;
-        refreshHeader();
+        refreshButtons();
       }
     }),
   ],
 });
 
-async function save() {
-  if (!current || !dirty) return;
+function applyMode() {
+  view.dispatch({ effects: readOnly.reconfigure(EditorState.readOnly.of(!editing)) });
+  refreshButtons();
+}
+
+function setDoc(text: string) {
+  loading = true;
+  view.dispatch({
+    changes: { from: 0, to: view.state.doc.length, insert: text },
+    effects: language.reconfigure(isYamlFile() ? yaml() : []),
+  });
+  loading = false;
+}
+
+async function load(volume: string, path: string) {
+  const { content } = await api<{ content: string }>(
+    `/api/file?volume=${encodeURIComponent(volume)}&path=${encodeURIComponent(path)}`
+  );
+  currentVolume = volume;
+  currentPath = path;
+  editing = false;
+  dirty = false;
+  setDoc(content);
+  applyMode();
+}
+
+async function openFile(volume: string, path: string, btn: HTMLButtonElement) {
+  if (editing && dirty && !confirm("Unsaved changes will be lost. Continue?")) return;
   try {
-    await api(`/api/file?path=${encodeURIComponent(current)}`, {
+    await load(volume, path);
+    activeBtn?.classList.remove("active");
+    btn.classList.add("active");
+    activeBtn = btn;
+    setStatus("");
+  } catch (e) {
+    setStatus((e as Error).message, true);
+  }
+}
+
+async function startEdit() {
+  if (!hasFile()) return;
+  try {
+    const result = await api<{ backup: string | null }>(`/api/edit?${fileQuery()}`, {
+      method: "POST",
+    });
+    await load(currentVolume as string, currentPath as string);
+    editing = true;
+    applyMode();
+    setStatus(result.backup ? `Backup saved as ${result.backup}` : "Editing");
+    view.focus();
+  } catch (e) {
+    setStatus((e as Error).message, true);
+  }
+}
+
+async function closeEdit() {
+  if (!hasFile()) return;
+  if (dirty && !confirm("Discard your changes?")) return;
+  try {
+    await load(currentVolume as string, currentPath as string);
+    setStatus("");
+  } catch (e) {
+    setStatus((e as Error).message, true);
+  }
+}
+
+function validate(text: string): YamlProblem[] {
+  const problems: YamlProblem[] = [];
+  for (const doc of parseAllDocuments(text)) {
+    for (const err of doc.errors) {
+      problems.push({ message: err.message.split("\n")[0], pos: err.pos[0] });
+    }
+  }
+  return problems;
+}
+
+function check(): boolean {
+  if (!isYamlFile()) {
+    setStatus("No syntax check for this file type");
+    return true;
+  }
+  const problems = validate(view.state.doc.toString());
+  if (problems.length === 0) {
+    setStatus("YAML is valid");
+    return true;
+  }
+  const extra = problems.length > 1 ? ` (+${problems.length - 1} more)` : "";
+  setStatus(problems[0].message + extra, true);
+  view.dispatch({
+    selection: { anchor: Math.min(problems[0].pos, view.state.doc.length) },
+    scrollIntoView: true,
+  });
+  view.focus();
+  return false;
+}
+
+async function save(withCheck: boolean) {
+  if (!editing || !hasFile() || !dirty) return;
+  if (withCheck && !check()) return;
+  try {
+    const result = await api<{ settingsReloaded: boolean }>(`/api/file?${fileQuery()}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ content: view.state.doc.toString() }),
     });
     dirty = false;
-    refreshHeader();
-    setStatus("Enregistré");
+    refreshButtons();
+    setStatus(
+      (withCheck ? "Checked and saved" : "Saved") + (result.settingsReloaded ? ", settings reloaded" : "")
+    );
+    if (result.settingsReloaded) await loadTree();
   } catch (e) {
     setStatus((e as Error).message, true);
   }
 }
 
-async function openFile(path: string, btn: HTMLButtonElement) {
-  if (dirty && !confirm("Les modifications non enregistrées seront perdues. Continuer ?")) return;
-  try {
-    const { content } = await api<{ content: string }>(`/api/file?path=${encodeURIComponent(path)}`);
-    loading = true;
-    view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: content } });
-    loading = false;
-    current = path;
-    dirty = false;
-    activeBtn?.classList.remove("active");
-    btn.classList.add("active");
-    activeBtn = btn;
-    refreshHeader();
-    setStatus("");
-  } catch (e) {
-    loading = false;
-    setStatus((e as Error).message, true);
-  }
+function exportFile() {
+  if (!hasFile()) return;
+  const blob = new Blob([view.state.doc.toString()], { type: "text/plain" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = (currentPath as string).split("/").pop() ?? "file";
+  link.click();
+  URL.revokeObjectURL(url);
 }
 
-function renderNodes(nodes: TreeNode[], parent: HTMLElement) {
+function renderNodes(volume: string, nodes: TreeNode[], parent: HTMLElement) {
   for (const node of nodes) {
     if (node.type === "dir") {
       const details = document.createElement("details");
-      details.open = true;
       const summary = document.createElement("summary");
       summary.textContent = node.name;
       details.appendChild(summary);
       const inner = document.createElement("div");
       inner.className = "children";
-      renderNodes(node.children ?? [], inner);
+      renderNodes(volume, node.children ?? [], inner);
       details.appendChild(inner);
       parent.appendChild(details);
     } else {
       const btn = document.createElement("button");
       btn.className = "file";
       btn.textContent = node.name;
-      btn.addEventListener("click", () => void openFile(node.path, btn));
+      if (volume === currentVolume && node.path === currentPath) {
+        btn.classList.add("active");
+        activeBtn = btn;
+      }
+      btn.addEventListener("click", () => void openFile(volume, node.path, btn));
       parent.appendChild(btn);
     }
   }
 }
 
-async function loadTree() {
+function renderVolume(volume: VolumeData) {
+  const details = document.createElement("details");
+  details.className = "volume";
+  const summary = document.createElement("summary");
+  summary.textContent = `${volume.name} (${volume.counts.total})`;
+  details.appendChild(summary);
+  const inner = document.createElement("div");
+  inner.className = "children";
+  if (volume.error || volume.tree.length === 0) {
+    const note = document.createElement("p");
+    note.className = volume.error ? "volume-note error" : "volume-note";
+    note.textContent = volume.error ?? "No matching file.";
+    inner.appendChild(note);
+  } else {
+    renderNodes(volume.name, volume.tree, inner);
+  }
+  details.appendChild(inner);
+  treeEl.appendChild(details);
+}
+
+async function loadTree(refresh = false) {
   try {
-    const nodes = await api<TreeNode[]>("/api/tree");
+    const data = refresh
+      ? await api<TreeResponse>("/api/refresh", { method: "POST" })
+      : await api<TreeResponse>("/api/tree");
+    lastScanEl.textContent = `Last scan: ${new Date(data.scannedAt).toLocaleString()}`;
     treeEl.textContent = "";
-    if (nodes.length === 0) {
-      treeEl.textContent = "Aucun fichier .yml ou .yaml trouvé.";
-      return;
-    }
-    renderNodes(nodes, treeEl);
+    activeBtn = null;
+    for (const volume of data.volumes) renderVolume(volume);
+    if (refresh) setStatus("File list refreshed");
   } catch (e) {
     treeEl.textContent = "";
     setStatus((e as Error).message, true);
   }
 }
 
-saveBtn.addEventListener("click", () => void save());
+refreshBtn.addEventListener("click", () => void loadTree(true));
+editBtn.addEventListener("click", () => void startEdit());
+checkBtn.addEventListener("click", () => void check());
+checkSaveBtn.addEventListener("click", () => void save(true));
+saveBtn.addEventListener("click", () => void save(false));
+closeBtn.addEventListener("click", () => void closeEdit());
+exportBtn.addEventListener("click", exportFile);
 window.addEventListener("beforeunload", (e) => {
-  if (dirty) e.preventDefault();
+  if (editing && dirty) e.preventDefault();
 });
 
-refreshHeader();
+api<{ version: string }>("/api/info")
+  .then((info) => {
+    versionEl.textContent = info.version;
+  })
+  .catch(() => {});
+
+applyMode();
 void loadTree();

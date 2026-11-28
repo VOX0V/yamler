@@ -1,25 +1,50 @@
 # yamler
 
-Éditeur web de fichiers `.yml` / `.yaml`.
+Web editor for YAML, `.env` and other config files, across several named volumes.
 
-- Scanne récursivement un dossier et affiche les fichiers YAML en arborescence
-- Édition avec coloration syntaxique (CodeMirror 6), enregistrement par bouton ou `Ctrl+S`
+- Volumes, file patterns, backup, scheduled scan and API are all defined in `settings.yml`
+  (created in the config folder on first start from `settings.default.yml`)
+- The file list is cached on disk; use **Refresh** or the `scan.cron` setting to rescan
+- GitHub-like editing: open a file (read-only), click **Edit**, a backup (`file.yml.bak`) is made and overwritten
+- **Check** validates YAML syntax, **Check and save** saves only if valid, **Export** downloads the file
 
-## Lancer
+## Run
 
 ```bash
 docker compose up -d --build
 ```
 
-Puis ouvrir http://localhost:8080.
+Then open http://localhost:8080.
 
-`/home/srv` est monté dans le conteneur sur `/data` (voir `docker-compose.yml`).
-Le dossier scanné se change avec la variable `YAML_ROOT`.
+Folders (including mounted Samba shares) must be mounted in `docker-compose.yml`
+and declared under `volumes` in `settings.yml`.
 
-## Variables
+## Stats API
 
-| Variable | Défaut | Rôle |
+`GET /api/stats` (path set in `settings.yml`) returns the version, last scan date,
+number of volumes and file counts (total, yml, env, other), globally and per volume.
+
+Homepage example:
+
+```yaml
+- yamler:
+    href: http://SERVER_IP:8080
+    widget:
+      type: customapi
+      url: http://SERVER_IP:8080/api/stats
+      mappings:
+        - field: files.yml
+          label: YAML
+        - field: files.env
+          label: env
+        - field: last_scan
+          label: Last scan
+          format: relativeDate
+```
+
+## Environment
+
+| Variable | Default | Purpose |
 |---|---|---|
-| `YAML_ROOT` | `/data` | Dossier scanné et éditable |
-| `PORT` | `8080` | Port d'écoute |
-| `PUID` / `PGID` | `1000` | Utilisateur du conteneur (compose) |
+| `YAMLER_CONFIG_DIR` | `/config` | Folder holding `settings.yml` and the cache |
+| `PUID` / `PGID` | `1000` | Container user (compose) |
