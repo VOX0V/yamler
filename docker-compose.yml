@@ -1,0 +1,11 @@
+services:
+  yamler:
+    build: .
+    container_name: yamler
+    restart: unless-stopped
+    # L'utilisateur doit avoir les droits d'écriture sur /home/srv
+    user: "${PUID:-1000}:${PGID:-1000}"
+    ports:
+      - "8080:8080"
+    volumes:
+      - /home/srv:/data
